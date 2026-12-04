@@ -28,3 +28,11 @@ li input[type=number] { width: 5em; margin: 0; }
 li .remove { background: none; color: var(--muted); padding: 4px 8px; }
 a { color: var(--accent); }
 li label.weight { display: flex; align-items: center; gap: 4px; margin: 0; font-weight: 400; color: var(--muted); }
+li.locked .who { opacity: .85; }
+.unlock { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: .9rem; }
+.unlock select { max-width: 12em; padding: 6px; border-radius: 8px; background: #2a2a2a; color: var(--text); border: 1px solid var(--line); font: inherit; }
+button.small { padding: 4px 12px; font-size: .9rem; }
+details.hint summary { cursor: pointer; }
+.bullets { list-style: disc; padding-left: 20px; }
+.bullets li { display: list-item; border: 0; padding: 2px 0; }
+.footer { text-align: center; margin-top: 24px; }

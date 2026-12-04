@@ -17,10 +17,18 @@
       <h2>Add your music</h2>
       <form id="add">
         <label>Your name <input name="name" maxlength="40" required placeholder="e.g. Sam"></label>
-        <label>Spotify playlist link, or pasted songs
-          <textarea name="input" rows="4" required placeholder="https://open.spotify.com/playlist/…&#10;&#10;or select songs in Spotify desktop, copy, and paste them here"></textarea>
+        <label>Spotify playlist link
+          <textarea name="input" rows="3" required placeholder="In Spotify: your playlist → ⋯ → Share → Copy link, then paste here"></textarea>
         </label>
-        <p class="hint">Spotify only lets the app read playlists the host owns. For anyone else's playlist, open it in the Spotify desktop app, click a song, press Ctrl+A then Ctrl+C (Cmd on a Mac), and paste here.</p>
+        <details class="hint">
+          <summary>Why does my playlist say "waiting for access"?</summary>
+          <p>Spotify only lets this site read playlists the host owns or collaborates on. Your link is saved either way. To get it in the mix, do one of these:</p>
+          <ul class="bullets">
+            <li>On your playlist tap ⋯ → <b>Invite collaborators</b> and send that link to the host.</li>
+            <li>Or the host saves a copy of your playlist into their own library.</li>
+            <li>Or paste songs instead: in the Spotify desktop app open the playlist, click a song, press Ctrl+A then Ctrl+C (Cmd on a Mac), and paste here.</li>
+          </ul>
+        </details>
         <button type="submit">Add</button>
         <p id="add-msg" class="msg" role="status"></p>
       </form>
@@ -53,9 +61,24 @@
         </div>
         <p id="party-msg" class="msg" role="status"></p>
       </div>
+      <details id="unlock-help" class="hint" hidden>
+        <summary>How to unlock a friend's playlist</summary>
+        <ul class="bullets">
+          <li>If they sent a collaborator invite link, open it in Spotify and accept, then press <b>Retry</b>.</li>
+          <li>Or open their share link in Spotify, ⋯ → <b>Add to other playlist</b> → <b>New playlist</b> (copies it into your library), then pick that copy under <b>Use my copy</b>.</li>
+        </ul>
+      </details>
       <p id="lan" class="hint"></p>
       <details id="history" hidden><summary class="hint">Past parties</summary><ul id="history-list"></ul></details>
     </section>
+    <section class="card" id="host-login" hidden>
+      <form id="host-form">
+        <label>Host password <input name="password" type="password" autocomplete="current-password"></label>
+        <button type="submit">Manage the party</button>
+        <p id="host-msg" class="msg" role="status"></p>
+      </form>
+    </section>
+    <p class="footer"><button type="button" id="host-link" class="link" hidden>I'm the host</button></p>
   </main>
   <script src="/app.js"></script>
 </body>

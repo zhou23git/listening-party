@@ -98,10 +98,7 @@ async function readPlaylist(id) {
     }
   } catch (e) {
     if (e.status === 403 || e.status === 404) {
-      throw httpError(403,
-        `Spotify won't let apps read "${meta.name}" because you don't own it. ` +
-        'Easiest fix: open it in the Spotify desktop app, click one song, press Ctrl+A (Cmd+A on Mac), ' +
-        'Ctrl+C (Cmd+C), and paste here instead of the link. Or have the owner add you as a collaborator.');
+      throw Object.assign(httpError(403, `Spotify won't let apps read "${meta.name}" yet.`), { locked: true, name: meta.name });
     }
     throw e;
   }
@@ -119,7 +116,15 @@ function parseInput(text) {
 
 // ---------- HTTP ----------
 function httpError(status, message) { return Object.assign(new Error(message), { status }); }
-const isHost = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+// The host is anyone on this computer, or anyone who entered HOST_PASSWORD.
+const HOST_PASSWORD = process.env.HOST_PASSWORD || '';
+const hostToken = HOST_PASSWORD && crypto.createHash('sha256').update(`lp-host:${HOST_PASSWORD}:${CLIENT_ID}`).digest('hex');
+const isLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+function isHost(req) {
+  if (isLocal(req)) return true;
+  const m = (req.headers.cookie || '').match(/(?:^|;\s*)lp_host=([a-f0-9]{64})/);
+  return !!(hostToken && m && crypto.timingSafeEqual(Buffer.from(m[1]), Buffer.from(hostToken)));
+}
 
 function send(res, status, data, type = 'application/json') {
   res.writeHead(status, { 'Content-Type': type });
@@ -136,7 +141,38 @@ async function readBody(req) {
 }
 
 function publicSource(s) {
-  return { id: s.id, name: s.name, label: s.label, weight: s.weight, count: s.tracks.length, added: !!s.added };
+  return {
+    id: s.id, name: s.name, label: s.label, weight: s.weight, count: s.tracks.length,
+    added: !!s.added, locked: !!s.locked, link: s.playlistId ? `https://open.spotify.com/playlist/${s.playlistId}` : null,
+  };
+}
+
+// Try to read a source's playlist. Unreadable ones are kept as "locked"
+// until the host gets access (collaborator invite or a saved copy).
+async function loadSource(src, playlistId = src.playlistId) {
+  try {
+    const p = await readPlaylist(playlistId);
+    if (!p.uris.length) throw httpError(400, `"${p.name}" has no songs.`);
+    Object.assign(src, { tracks: p.uris, label: p.name, locked: false, playlistId });
+  } catch (e) {
+    if (e.locked) Object.assign(src, { locked: true, label: e.name });
+    else if (e.status === 401) Object.assign(src, { locked: true, label: src.label || 'playlist link' });
+    else throw e;
+  }
+}
+
+// If the party has started, mix a newly readable source into the playlist.
+async function mixInIfLive(src) {
+  if (!state.playlist || !state.auth || !src.tracks.length || src.added) return '';
+  try {
+    src.added = true;
+    const n = await appendMix(state.sources, coverLength(state.sources, [src]));
+    return `Mixed ${n} songs into the playlist.`;
+  } catch (e) {
+    src.added = false;
+    save();
+    return `Saved, but couldn't update the playlist yet: ${e.message}`;
+  }
 }
 
 // Mix `length` songs from everyone at the current weights and add them to
@@ -155,6 +191,7 @@ async function appendMix(sources, length) {
 
 const routes = {
   'GET /login': async (req, res) => {
+    if (!isHost(req)) throw httpError(403, 'Only the host can sign in.');
     const verifier = crypto.randomBytes(48).toString('base64url');
     const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
     const st = crypto.randomBytes(12).toString('hex');
@@ -176,6 +213,7 @@ const routes = {
     });
     const me = await spotify('GET', '/me');
     state.user = me.display_name || me.id;
+    state.userId = me.id;
     save();
     res.writeHead(302, { Location: '/' }).end();
   },
@@ -187,7 +225,9 @@ const routes = {
       sources: state.sources.map(publicSource),
       playlist: state.playlist,
       history: state.history.slice(0, 10),
-      pending: state.sources.filter((s) => !s.added).length,
+      pending: state.sources.filter((s) => !s.added && s.tracks.length).length,
+      needsPassword: !isHost(req) && !!HOST_PASSWORD,
+      canSignIn: isLocal(req) || REDIRECT_URI.startsWith('https://'),
       startLength: coverLength(state.sources),
       lanUrls: lanUrls(),
     });
@@ -197,33 +237,21 @@ const routes = {
     const { name, input } = await readBody(req);
     if (!name?.trim()) throw httpError(400, 'Add your name.');
     const parsed = parseInput(input || '');
-    let tracks, label;
+    const src = { id: crypto.randomUUID(), name: name.trim().slice(0, 40), weight: 1, tracks: [] };
     if (parsed.tracks) {
-      tracks = [...new Set(parsed.tracks)];
-      label = 'pasted songs';
+      src.tracks = [...new Set(parsed.tracks)];
+      src.label = 'pasted songs';
     } else if (parsed.playlistId) {
-      const p = await readPlaylist(parsed.playlistId);
-      tracks = p.uris;
-      label = p.name;
+      src.playlistId = parsed.playlistId;
+      await loadSource(src);
     } else {
       throw httpError(400, "That doesn't look like a Spotify playlist link or song links.");
     }
-    if (!tracks.length) throw httpError(400, 'No songs found in that.');
-    const src = { id: crypto.randomUUID(), name: name.trim().slice(0, 40), label, weight: 1, tracks };
     state.sources.push(src);
     save();
-    let note = '';
-    if (state.playlist && state.auth) {
-      try {
-        src.added = true;
-        const n = await appendMix(state.sources, coverLength(state.sources, [src]));
-        note = `Mixed ${n} songs into the playlist.`;
-      } catch (e) {
-        src.added = false;
-        save();
-        note = `Saved, but couldn't update the playlist yet: ${e.message}`;
-      }
-    }
+    const note = src.locked
+      ? `Got it. ${state.user || 'The host'} needs access to this one before it joins the mix (see the tips above).`
+      : await mixInIfLive(src);
     send(res, 200, { ...publicSource(src), note });
   },
 
@@ -257,7 +285,7 @@ const routes = {
       description: 'Made with Listening Party',
     });
     state.playlist = { id: created.id, url: created.external_urls?.spotify, name: created.name, total: 0 };
-    for (const s of state.sources) s.added = true;
+    for (const s of state.sources) if (s.tracks.length) s.added = true;
     save();
     const added = await appendMix(state.sources, total);
     send(res, 200, { playlist: state.playlist, added });
@@ -288,6 +316,49 @@ const routes = {
       throw e;
     }
     send(res, 200, { added: n });
+  },
+
+  // Host: retry a locked playlist, or point it at a copy in the host's account.
+  'POST /api/retry': async (req, res) => {
+    if (!isHost(req)) throw httpError(403, 'Only the host can do that.');
+    const { id, copyId } = await readBody(req);
+    const src = state.sources.find((x) => x.id === id);
+    if (!src) throw httpError(404, 'Not found.');
+    await loadSource(src, copyId || src.playlistId);
+    save();
+    if (src.locked) throw httpError(403, `Still can't read "${src.label}". Accept their collaborator invite, or save a copy to your library and pick it here.`);
+    const note = await mixInIfLive(src);
+    send(res, 200, { ...publicSource(src), note });
+  },
+
+  // Host: own playlists, to pick a saved copy of a friend's playlist.
+  'GET /api/my-playlists': async (req, res) => {
+    if (!isHost(req)) throw httpError(403, 'Only the host can do that.');
+    const out = [];
+    let url = '/me/playlists?limit=50';
+    while (url && out.length < 500) {
+      const page = await spotify('GET', url);
+      for (const p of page.items || []) {
+        if (p && (!state.userId || p.owner?.id === state.userId || p.collaborative)) out.push({ id: p.id, name: p.name });
+      }
+      url = page.next;
+    }
+    send(res, 200, out);
+  },
+
+  'POST /api/host-login': async (req, res) => {
+    const { password } = await readBody(req);
+    const ok = HOST_PASSWORD && typeof password === 'string' &&
+      crypto.timingSafeEqual(crypto.createHash('sha256').update(password).digest(), crypto.createHash('sha256').update(HOST_PASSWORD).digest());
+    if (!ok) {
+      await new Promise((r) => setTimeout(r, 1000));
+      throw httpError(403, 'Wrong password.');
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/json',
+      'Set-Cookie': `lp_host=${hostToken}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${60 * 60 * 24 * 60}`,
+    });
+    res.end('{}');
   },
 
   'POST /api/logout': async (req, res) => {
@@ -323,7 +394,9 @@ http.createServer(async (req, res) => {
 }).listen(PORT, '0.0.0.0', () => {
   console.log(`\nListening Party is running.`);
   console.log(`  You (host):  http://127.0.0.1:${PORT}`);
-  for (const u of lanUrls()) console.log(`  Friends:     ${u}  (same Wi-Fi or hotspot)`);
+  for (const u of lanUrls()) console.log(`  Same network: ${u}`);
+  console.log(`  Internet:     http://<your public IP>:${PORT}  (after port forwarding, see README)`);
+  if (!HOST_PASSWORD) console.log('\n  Tip: set HOST_PASSWORD in .env to manage the party from your phone.');
   console.log('');
 });
 

@@ -2,7 +2,7 @@
 
 Friends add their Spotify music, the host sets a weight for each person (2 = twice the plays), and it builds one shuffled playlist in the host's Spotify account. Each party gets its own new playlist, and music added mid-trip is mixed in on the fly.
 
-It runs on your own computer. Friends on the same Wi-Fi or phone hotspot can open it from their phones to add music.
+It runs on your own computer (or any always-on machine) and friends reach it by its IP address, from the same Wi-Fi or over the internet. The playlist shows up in your Spotify app like any other, so you can download it for offline play.
 
 ## One-time setup (about 5 minutes)
 
@@ -12,7 +12,7 @@ It runs on your own computer. Friends on the same Wi-Fi or phone hotspot can ope
    - Redirect URI: `http://127.0.0.1:8888/callback` (exactly this; Spotify doesn't accept `localhost`).
    - API: tick **Web API**.
 3. Copy the app's **Client ID**. You don't need the client secret.
-4. In this folder, copy `.env.example` to `.env` and paste the Client ID after `SPOTIFY_CLIENT_ID=`. `.env` is git-ignored, so it never ends up on GitHub.
+4. In this folder, copy `.env.example` to `.env`, paste the Client ID after `SPOTIFY_CLIENT_ID=`, and pick a `HOST_PASSWORD` (lets you manage the party from your phone). `.env` is git-ignored, so it never ends up on GitHub.
 
 Spotify requires the app owner to have **Spotify Premium** for apps like this (Development Mode). Only the host signs in, so the 5-user limit doesn't matter.
 
@@ -22,24 +22,36 @@ Spotify requires the app owner to have **Spotify Premium** for apps like this (D
 npm start
 ```
 
-Open http://127.0.0.1:8888 on the same computer (use `127.0.0.1`, not `localhost`, or sign-in will fail). The terminal also prints a `http://192.168…:8888` address for friends.
+Open http://127.0.0.1:8888 **on the computer running it** and click **Sign in to Spotify** (use `127.0.0.1`, not `localhost`). You only do this once; it stays signed in. Spotify only allows this sign-in from the computer itself or from an `https://` address, so a plain `http://IP` address can't do it.
 
-1. **Sign in to Spotify** on the host card.
+After that, from any device:
+
+1. Open the site, tap **I'm the host** at the bottom, and enter your `HOST_PASSWORD`.
 2. Everyone adds music: a playlist link, or pasted songs (see below).
 3. Set weights. 1 is normal, 2 is twice the plays, 0 leaves someone out.
 4. **Start the party.** This creates a new private playlist. Open it in Spotify and turn on shuffle.
 5. Anything added after that is mixed in at the current weights and added to the end of the playlist automatically.
 6. Next trip: **Start a new party** clears the list. The old playlist stays in your Spotify.
 
-Only the host's computer can change weights, remove people, or build. Friends can only add.
+Only the host (the computer itself, or anyone with the password) can change weights, remove people, unlock playlists, or build. Friends can only add.
+
+## Letting friends reach it by IP
+
+- **Same Wi-Fi or hotspot:** use the `Same network` address the terminal prints.
+- **Over the internet:** in your router's settings, forward TCP port 8888 to this computer's local IP, then share `http://<your public IP>:8888` (search "what is my IP"). Some home and mobile connections don't give you a public IP (carrier-grade NAT); if forwarding doesn't work, that's usually why. A tunnel such as Tailscale Funnel or Cloudflare Tunnel avoids port forwarding and gives you an `https://` address.
+- The site uses plain HTTP over the internet, so don't reuse an important password as `HOST_PASSWORD`.
+- The computer has to stay on and running `npm start` while people add music.
 
 ## Friends' playlists: the Spotify catch
 
-Since February 2026, Spotify only lets apps read the songs in playlists **you own or collaborate on**. A link to your own playlist works directly. For a friend's playlist, either:
+Friends share a playlist the normal way (⋯ → Share → Copy link) and paste it in. But since February 2026, Spotify only lets apps read the songs in playlists **you own or collaborate on**. The playlist plays fine in your Spotify app; it's only hidden from apps. Following it or saving it to your library doesn't change that.
 
-- **Paste songs instead of the link.** Open the playlist in the Spotify desktop app, click one song, press Ctrl+A then Ctrl+C (Cmd on a Mac), and paste into the box. Song links of any kind work (`open.spotify.com/track/…` or `spotify:track:…`).
-- Have the friend add you as a collaborator on their playlist, then their link works.
-- Or save a copy of their playlist into your own account in Spotify, and use that link.
+The site saves every link anyway and marks the ones it can't read as **waiting for access**. To unlock one, do either:
+
+- **Copy it into your account.** Open their link in Spotify, ⋯ → **Add to other playlist** → **New playlist**. Then on the site pick that copy under **Use my copy**.
+- **Become a collaborator.** The friend taps ⋯ → **Invite collaborators** on their playlist and sends you the link. Accept it, then press **Retry**.
+
+Friends can also skip all this by pasting song links instead of a playlist link: in the Spotify desktop app, open the playlist, click a song, press Ctrl+A then Ctrl+C (Cmd on a Mac), and paste.
 
 ## How the mix works
 
