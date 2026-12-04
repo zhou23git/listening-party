@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Listening Party</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Listening Party</h1>
+      <p class="sub">Everyone adds their music. The host sets the mix. One playlist for the road.</p>
+    </header>
+
+    <section class="card">
+      <h2>Add your music</h2>
+      <form id="add">
+        <label>Your name <input name="name" maxlength="40" required placeholder="e.g. Sam"></label>
+        <label>Spotify playlist link, or pasted songs
+          <textarea name="input" rows="4" required placeholder="https://open.spotify.com/playlist/…&#10;&#10;or select songs in Spotify desktop, copy, and paste them here"></textarea>
+        </label>
+        <p class="hint">Spotify only lets the app read playlists the host owns. For anyone else's playlist, open it in the Spotify desktop app, click a song, press Ctrl+A then Ctrl+C (Cmd on a Mac), and paste here.</p>
+        <button type="submit">Add</button>
+        <p id="add-msg" class="msg" role="status"></p>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>In the mix</h2>
+      <ul id="sources"></ul>
+      <p id="empty" class="hint">Nothing yet.</p>
+    </section>
+
+    <section class="card host-only" hidden>
+      <h2>Your Spotify playlist</h2>
+      <div id="signed-out" hidden>
+        <p>Sign in with the Spotify account that should own the playlist.</p>
+        <a class="button" href="/login">Sign in to Spotify</a>
+      </div>
+      <div id="signed-in" hidden>
+        <p class="hint">Signed in as <b id="user"></b>. <button type="button" id="logout" class="link">Sign out</button></p>
+        <form id="start" hidden>
+          <label>Playlist name <input name="name" value="Road Trip Mix" maxlength="100"></label>
+          <p class="hint" id="start-hint"></p>
+          <button type="submit">Start the party</button>
+        </form>
+        <div id="live" hidden>
+          <p id="live-info"></p>
+          <p class="hint">Anything added now gets mixed in at the current weights and added to the end of the playlist. Keep shuffle on in Spotify.</p>
+          <button type="button" id="sync" hidden></button>
+          <button type="button" id="new-party" class="link">Done? Start a new party (new playlist)</button>
+        </div>
+        <p id="party-msg" class="msg" role="status"></p>
+      </div>
+      <p id="lan" class="hint"></p>
+      <details id="history" hidden><summary class="hint">Past parties</summary><ul id="history-list"></ul></details>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
