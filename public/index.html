@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Listening Party</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Listening Party</h1>
+      <p class="sub">Everyone adds their music. The host sets the mix. One playlist for the road.</p>
+    </header>
+
+    <section class="card">
+      <h2>Add your music</h2>
+      <form id="add">
+        <label>Your name <input name="name" maxlength="40" required placeholder="e.g. Sam"></label>
+        <label>Spotify playlist or album link
+          <textarea name="input" rows="3" required placeholder="In Spotify: playlist or album → ⋯ → Share → Copy link, then paste here"></textarea>
+        </label>
+        <details class="hint">
+          <summary>Why does my playlist say "waiting for access"?</summary>
+          <p>Albums always work, and most playlists are copied automatically (up to 100 songs). If Spotify blocks one, your link is still saved. To get it in the mix, do one of these:</p>
+          <ul class="bullets">
+            <li>On your playlist tap ⋯ → <b>Invite collaborators</b> and send that link to the host.</li>
+            <li>Or the host saves a copy of your playlist into their own library.</li>
+            <li>Or paste songs instead: in the Spotify desktop app open the playlist, click a song, press Ctrl+A then Ctrl+C (Cmd on a Mac), and paste here.</li>
+          </ul>
+        </details>
+        <button type="submit">Add</button>
+        <p id="add-msg" class="msg" role="status"></p>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>In the mix</h2>
+      <ul id="sources"></ul>
+      <p id="empty" class="hint">Nothing yet.</p>
+    </section>
+
+    <section class="card host-only" hidden>
+      <h2>Your Spotify playlist</h2>
+      <div id="signed-out" hidden>
+        <p>Sign in with the Spotify account that should own the playlist.</p>
+        <a class="button" href="/login">Sign in to Spotify</a>
+      </div>
+      <div id="signed-in" hidden>
+        <p class="hint">Signed in as <b id="user"></b>. <button type="button" id="logout" class="link">Sign out</button></p>
+        <form id="start" hidden>
+          <label>Playlist name <input name="name" value="Road Trip Mix" maxlength="100"></label>
+          <p class="hint" id="start-hint"></p>
+          <button type="submit">Start the party</button>
+        </form>
+        <div id="live" hidden>
+          <p id="live-info"></p>
+          <p class="hint">Anything added now gets mixed in at the current weights and added to the end of the playlist. Keep shuffle on in Spotify.</p>
+          <button type="button" id="sync" hidden></button>
+          <button type="button" id="new-party" class="link">Done? Start a new party (new playlist)</button>
+        </div>
+        <p id="party-msg" class="msg" role="status"></p>
+      </div>
+      <details id="unlock-help" class="hint" hidden>
+        <summary>How to unlock a friend's playlist</summary>
+        <ul class="bullets">
+          <li>If they sent a collaborator invite link, open it in Spotify and accept, then press <b>Retry</b>.</li>
+          <li>Or open their share link in Spotify, ⋯ → <b>Add to other playlist</b> → <b>New playlist</b> (copies it into your library), then pick that copy under <b>Use my copy</b>.</li>
+        </ul>
+      </details>
+      <p id="lan" class="hint"></p>
+      <details id="history" hidden><summary class="hint">Past parties</summary><ul id="history-list"></ul></details>
+    </section>
+    <section class="card" id="host-login" hidden>
+      <form id="host-form">
+        <label>Host password <input name="password" type="password" autocomplete="current-password"></label>
+        <button type="submit">Manage the party</button>
+        <p id="host-msg" class="msg" role="status"></p>
+      </form>
+    </section>
+    <p class="footer"><button type="button" id="host-link" class="link" hidden>I'm the host</button></p>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
