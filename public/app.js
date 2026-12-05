@@ -26,7 +26,7 @@ async function refresh() {
   if (!document.activeElement?.closest?.('#sources')) {
     $('#sources').innerHTML = sources.map((s) => `
     <li data-id="${s.id}" class="${s.locked ? 'locked' : ''}">
-      <span class="who">${esc(s.name)}<small>${esc(s.label || 'playlist')} · ${s.locked ? '🔒 waiting for access' : `${s.count} songs`}</small>
+      <span class="who">${esc(s.name)}<small>${esc(s.label || 'playlist')} · ${s.locked ? '🔒 waiting for access' : `${s.count} songs${s.capped ? ' (first 100 only)' : ''}`}</small>
         ${host && s.locked ? `<span class="unlock">
           <button type="button" class="retry small">Retry</button>
           <select class="copy" aria-label="Use my copy of ${esc(s.name)}'s playlist"><option value="">Use my copy…</option></select>
@@ -89,7 +89,7 @@ $('#add').addEventListener('submit', async (e) => {
   btn.disabled = true; msg.className = 'msg'; msg.textContent = 'Reading songs…';
   try {
     const s = await api('POST', '/api/sources', { name: f.querySelector('[name=name]').value, input: f.querySelector('[name=input]').value });
-    msg.textContent = s.locked ? `Saved ${s.name}'s playlist. ${s.note}` : `Added ${s.count} songs from ${s.name}. ${s.note || ''}`;
+    msg.textContent = s.locked ? `Saved ${s.name}'s playlist. ${s.note}` : `Added ${s.count} songs from ${s.name}.${s.capped ? ' Spotify only shared the first 100 songs of this playlist.' : ''} ${s.note || ''}`;
     f.querySelector('[name=input]').value = '';
     await refresh();
   } catch (err) {

@@ -23,6 +23,8 @@ const REDIRECT_URI = process.env.REDIRECT_URI || `http://127.0.0.1:${PORT}/callb
 const SCOPES = 'playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public';
 const DATA_FILE = path.join(__dirname, 'data', 'party.json');
 const API = process.env.SPOTIFY_API_BASE || 'https://api.spotify.com/v1'; // override only for tests
+const EMBED = process.env.SPOTIFY_EMBED_BASE || 'https://open.spotify.com/embed'; // override only for tests
+const EMBED_CAP = 100; // Spotify's embed player has shown at most 100 songs
 const ACCOUNTS = process.env.SPOTIFY_ACCOUNTS_BASE || 'https://accounts.spotify.com';
 
 if (!CLIENT_ID) {
@@ -105,6 +107,29 @@ async function readPlaylist(id) {
   return { name: meta.name, owner: meta.owner?.display_name, uris };
 }
 
+// Fallback for friends' playlists: Spotify's public embed player page lists
+// the songs without any login. Unofficial (not part of the Web API, and
+// against Spotify's developer terms), capped at ~100 songs, and may break if
+// Spotify changes the page. Returns null if it can't be read.
+async function readPlaylistEmbed(id) {
+  try {
+    const res = await fetch(`${EMBED}/playlist/${id}`, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36' },
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    const m = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
+    if (!m) return null;
+    const entity = JSON.parse(m[1])?.props?.pageProps?.state?.data?.entity;
+    const uris = (entity?.trackList || []).map((t) => t?.uri).filter((u) => /^spotify:track:[A-Za-z0-9]{22}$/.test(u || ''));
+    if (!uris.length) return null;
+    return { name: entity.name || 'playlist', uris, capped: uris.length >= EMBED_CAP };
+  } catch (e) {
+    console.warn(`Embed read failed for ${id}: ${e.message}`);
+    return null;
+  }
+}
+
 // Albums are readable by any signed-in app, unlike other people's playlists.
 async function readAlbum(id) {
   const album = await spotify('GET', `/albums/${id}`);
@@ -158,7 +183,7 @@ async function readBody(req) {
 function publicSource(s) {
   return {
     id: s.id, name: s.name, label: s.label, weight: s.weight, count: s.tracks.length,
-    added: !!s.added, locked: !!s.locked, link: s.playlistId ? `https://open.spotify.com/playlist/${s.playlistId}` : s.albumId ? `https://open.spotify.com/album/${s.albumId}` : null,
+    added: !!s.added, locked: !!s.locked, capped: !!s.capped, link: s.playlistId ? `https://open.spotify.com/playlist/${s.playlistId}` : s.albumId ? `https://open.spotify.com/album/${s.albumId}` : null,
   };
 }
 
@@ -176,6 +201,14 @@ async function loadSource(src, playlistId = src.playlistId) {
     if (!p.uris.length) throw httpError(400, `"${p.name}" has no songs.`);
     Object.assign(src, { tracks: p.uris, label: p.name, locked: false, playlistId });
   } catch (e) {
+    if (e.locked || e.status === 401) {
+      // Not readable through the API: try the public embed page instead.
+      const emb = !src.albumId && playlistId === src.playlistId ? await readPlaylistEmbed(playlistId) : null;
+      if (emb) {
+        Object.assign(src, { tracks: emb.uris, label: emb.name, locked: false, viaEmbed: true, capped: emb.capped });
+        return;
+      }
+    }
     if (e.locked) Object.assign(src, { locked: true, label: e.name });
     else if (e.status === 401) Object.assign(src, { locked: true, label: src.label || (src.albumId ? 'album link' : 'playlist link') });
     else throw e;

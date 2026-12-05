@@ -46,7 +46,12 @@ Only the host (the computer itself, or anyone with the password) can change weig
 
 Friends share a playlist the normal way (⋯ → Share → Copy link) and paste it in. But since February 2026, Spotify only lets apps read the songs in playlists **you own or collaborate on**. The playlist plays fine in your Spotify app; it's only hidden from apps. Following it or saving it to your library doesn't change that.
 
-The site saves every link anyway and marks the ones it can't read as **waiting for access**. To unlock one, do either:
+**Automatic copy:** when the API refuses a friend's playlist, the site reads the song list from Spotify's public embed player page instead, so most friends' links just work. Know the tradeoffs:
+
+- It only gets the **first 100 songs** of a playlist (the site says so when it hits that).
+- It isn't an official API. Spotify's developer terms don't allow scraping, and the page can change and break this without warning. It doesn't use your Spotify login.
+
+If that fails too, the site marks the link **waiting for access**. To unlock it (or to get all the songs of a long playlist), do either:
 
 - **Copy it into your account.** Open their link in Spotify, ⋯ → **Add to other playlist** → **New playlist**. Then on the site pick that copy under **Use my copy**.
 - **Become a collaborator.** The friend taps ⋯ → **Invite collaborators** on their playlist and sends you the link. Accept it, then press **Retry**.
