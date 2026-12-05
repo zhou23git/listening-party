@@ -105,12 +105,27 @@ async function readPlaylist(id) {
   return { name: meta.name, owner: meta.owner?.display_name, uris };
 }
 
-// Accepts a playlist link, or any pile of pasted song links / URIs.
+// Albums are readable by any signed-in app, unlike other people's playlists.
+async function readAlbum(id) {
+  const album = await spotify('GET', `/albums/${id}`);
+  const uris = [];
+  let page = album.tracks;
+  while (page) {
+    for (const t of page.items || []) if (t?.uri && !t.uri.startsWith('spotify:local')) uris.push(t.uri);
+    page = page.next ? await spotify('GET', page.next) : null;
+  }
+  const artist = (album.artists || []).map((a) => a.name).join(', ');
+  return { name: artist ? `${album.name} (${artist})` : album.name, uris };
+}
+
+// Accepts a playlist or album link, or any pile of pasted song links / URIs.
 function parseInput(text) {
+  const al = text.match(/album[/:]([A-Za-z0-9]{22})/);
   const pl = text.match(/playlist[/:]([A-Za-z0-9]{22})/);
   const tracks = [...text.matchAll(/track[/:]([A-Za-z0-9]{22})/g)].map((m) => `spotify:track:${m[1]}`);
   if (tracks.length) return { tracks };
   if (pl) return { playlistId: pl[1] };
+  if (al) return { albumId: al[1] };
   return {};
 }
 
@@ -143,7 +158,7 @@ async function readBody(req) {
 function publicSource(s) {
   return {
     id: s.id, name: s.name, label: s.label, weight: s.weight, count: s.tracks.length,
-    added: !!s.added, locked: !!s.locked, link: s.playlistId ? `https://open.spotify.com/playlist/${s.playlistId}` : null,
+    added: !!s.added, locked: !!s.locked, link: s.playlistId ? `https://open.spotify.com/playlist/${s.playlistId}` : s.albumId ? `https://open.spotify.com/album/${s.albumId}` : null,
   };
 }
 
@@ -151,12 +166,18 @@ function publicSource(s) {
 // until the host gets access (collaborator invite or a saved copy).
 async function loadSource(src, playlistId = src.playlistId) {
   try {
+    if (src.albumId && playlistId === src.playlistId) {
+      const a = await readAlbum(src.albumId);
+      if (!a.uris.length) throw httpError(400, `"${a.name}" has no songs.`);
+      Object.assign(src, { tracks: a.uris, label: `💿 ${a.name}`, locked: false });
+      return;
+    }
     const p = await readPlaylist(playlistId);
     if (!p.uris.length) throw httpError(400, `"${p.name}" has no songs.`);
     Object.assign(src, { tracks: p.uris, label: p.name, locked: false, playlistId });
   } catch (e) {
     if (e.locked) Object.assign(src, { locked: true, label: e.name });
-    else if (e.status === 401) Object.assign(src, { locked: true, label: src.label || 'playlist link' });
+    else if (e.status === 401) Object.assign(src, { locked: true, label: src.label || (src.albumId ? 'album link' : 'playlist link') });
     else throw e;
   }
 }
@@ -241,16 +262,19 @@ const routes = {
     if (parsed.tracks) {
       src.tracks = [...new Set(parsed.tracks)];
       src.label = 'pasted songs';
-    } else if (parsed.playlistId) {
-      src.playlistId = parsed.playlistId;
+    } else if (parsed.playlistId || parsed.albumId) {
+      if (parsed.playlistId) src.playlistId = parsed.playlistId;
+      else src.albumId = parsed.albumId;
       await loadSource(src);
     } else {
-      throw httpError(400, "That doesn't look like a Spotify playlist link or song links.");
+      throw httpError(400, "That doesn't look like a Spotify playlist, album, or song link.");
     }
     state.sources.push(src);
     save();
     const note = src.locked
-      ? `Got it. ${state.user || 'The host'} needs access to this one before it joins the mix (see the tips above).`
+      ? (state.auth
+        ? `Got it. ${state.user || 'The host'} needs access to this one before it joins the mix (see the tips above).`
+        : 'Got it. It will load once the host signs in to Spotify.')
       : await mixInIfLive(src);
     send(res, 200, { ...publicSource(src), note });
   },

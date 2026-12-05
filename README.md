@@ -27,7 +27,7 @@ Open http://127.0.0.1:8888 **on the computer running it** and click **Sign in to
 After that, from any device:
 
 1. Open the site, tap **I'm the host** at the bottom, and enter your `HOST_PASSWORD`.
-2. Everyone adds music: a playlist link, or pasted songs (see below).
+2. Everyone adds music: a playlist or album link, or pasted songs (see below). Albums always work, and get weighted just like playlists.
 3. Set weights. 1 is normal, 2 is twice the plays, 0 leaves someone out.
 4. **Start the party.** This creates a new private playlist. Open it in Spotify and turn on shuffle.
 5. Anything added after that is mixed in at the current weights and added to the end of the playlist automatically.
