@@ -1,0 +1,12 @@
+{
+  "name": "listening-party",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Friends add Spotify music, the host weights each person, and it builds one shuffled road-trip playlist.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": { "node": ">=18" }
+}
