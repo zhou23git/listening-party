@@ -2,7 +2,12 @@
 
 Friends add their Spotify music, the host sets a weight for each person (2 = twice the plays), and it builds one shuffled playlist in the host's Spotify account. Each party gets its own new playlist, and music added mid-trip is mixed in on the fly.
 
-It runs on your own computer (or any always-on machine) and friends reach it by its IP address, from the same Wi-Fi or over the internet. The playlist shows up in your Spotify app like any other, so you can download it for offline play.
+It runs in one of two ways, with the same code:
+
+- **On Cloudflare at https://party.dumpling.haus** (free plan). Nothing has to stay running on your computer. See [Hosting on Cloudflare](#hosting-on-cloudflare-partydumplinghaus).
+- **On your own computer** (or any always-on machine), and friends reach it by its IP address. That's the setup right below.
+
+The playlist shows up in your Spotify app like any other, so you can download it for offline play.
 
 ## One-time setup (about 5 minutes)
 
@@ -71,10 +76,53 @@ Example: Sam has 120 songs at weight 1, Ana 30 songs at weight 2. Ana's share is
 
 Spotify caps a playlist at 10,000 songs; the app stops adding there.
 
+## Hosting on Cloudflare (party.dumpling.haus)
+
+The site runs as a Cloudflare Worker named `listening-party`, on the free Workers plan.
+
+- **The page** (`public/`) is served as static files.
+- **Everything else** (`/login`, `/callback`, `/api/...`) goes to `src/worker.js`, which hands each request to one Durable Object called `party`. That object keeps the party and the host's Spotify sign-in in its own storage, so nothing is lost between visits or deploys. It's the Cloudflare version of `data/party.json`.
+- **The host** is whoever enters `HOST_PASSWORD`. Unlike the home-computer version, nobody counts as host just by where they connect from.
+- **Settings** are in `wrangler.jsonc`. The two secrets are not in git.
+
+### One-time setup
+
+1. **Spotify app:** in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), open your app → **Edit settings** → add the Redirect URI `https://party.dumpling.haus/callback` and save. (Keep the `127.0.0.1` one if you also run it at home.)
+2. **Create the Worker from GitHub:** in the Cloudflare dashboard, **Workers & Pages** → **Create** → **Import a repository** (connect GitHub if asked) → pick `listening-party`. Keep the project name `listening-party` (it has to match `wrangler.jsonc`) and the production branch `main`. Leave the build settings as they are (deploy command `npx wrangler deploy`, root `/`) and deploy. Cloudflare redeploys on every push to `main`.
+3. **Secrets:** open the Worker → **Settings** → **Variables and Secrets** → add two, both of type **Secret**:
+   - `SPOTIFY_CLIENT_ID`: your Spotify app's Client ID.
+   - `HOST_PASSWORD`: a password for managing the party. Use a new one; it's only for this site.
+4. **Domain:** `wrangler.jsonc` asks for `party.dumpling.haus` as a custom domain, so the deploy adds it and its DNS record by itself. Check under the Worker → **Settings** → **Domains & Routes**. If it isn't there, add it with **+ Add** → **Custom domain** → `party.dumpling.haus`. HTTPS is automatic.
+5. Open https://party.dumpling.haus, tap **I'm the host**, enter the password, and **Sign in to Spotify**. It stays signed in after that.
+
+To deploy from your own computer instead: `npm install`, `npx wrangler login`, then `npm run deploy`. To try the Cloudflare version locally, put the settings in a git-ignored `.dev.vars` file (same format as `.env`, with `REDIRECT_URI=http://127.0.0.1:8787/callback`) and run `npm run dev:cloudflare`.
+
+### Troubleshooting
+
+- **Logs:** Worker → **Observability** (or **Logs**) in the Cloudflare dashboard shows each request and the app's own lines: sign-ins, sources added (with song counts), parties started, songs added to the playlist, Spotify rate limits, and full errors. Logs are kept for a few days on the free plan. For a live view: `npx wrangler tail listening-party`.
+- **Deploy history and build logs:** Worker → **Deployments**.
+- **"missing its Spotify Client ID":** the `SPOTIFY_CLIENT_ID` secret isn't set (step 3).
+- **Spotify says "INVALID_CLIENT: Invalid redirect URI":** the Spotify app doesn't list `https://party.dumpling.haus/callback` exactly (step 1).
+- **Sign-in page says "Login failed or was cancelled":** the sign-in took over 15 minutes or was started twice. Start it again.
+- **Start over completely:** sign out on the site and press **Start a new party**. Past playlists stay in Spotify.
+
+### Known issues
+
+- Friends' playlists that the Spotify API refuses are read from Spotify's public embed page instead (see above). Spotify may block that page for requests coming from Cloudflare's servers, in which case those links show **waiting for access** and need the copy or collaborator steps. Albums and pasted songs aren't affected.
+- The free plan allows 100,000 requests a day. Each open copy of the page checks for updates every 10 seconds (about 8,600 a day), so a carload of phones is fine.
+- There is one party at a time for the whole site, as in the home version.
+
 ## Development
 
 ```
 npm test
 ```
 
-No npm packages are needed. `lib/mix.js` has the mixing logic, `server.js` the Spotify calls and web server, `public/` the page. Party state (including your Spotify sign-in) is saved in `data/party.json`, which is git-ignored.
+The app needs no npm packages to run at home; `wrangler` (a dev dependency) is only for Cloudflare. Where things are:
+
+- `lib/app.js`: all the app logic and Spotify calls, written so it runs both in Node and on Cloudflare.
+- `lib/mix.js`: the mixing logic.
+- `server.js`: the home-computer web server. Party state (including your Spotify sign-in) is saved in `data/party.json`, which is git-ignored.
+- `src/worker.js` and `wrangler.jsonc`: the Cloudflare version.
+- `public/`: the page.
+- `test/`: `mix.test.js` for the mixing, `app.test.js` for sign-in, host password and building a playlist against a fake Spotify.

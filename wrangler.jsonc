@@ -1,0 +1,32 @@
+// Cloudflare Workers settings for party.dumpling.haus. See README "Hosting on Cloudflare".
+// SPOTIFY_CLIENT_ID and HOST_PASSWORD are NOT kept here: set them as secrets in the Cloudflare dashboard
+// (Worker → Settings → Variables and Secrets, type "Secret"), so deploys never overwrite them.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "listening-party",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // The page, script and styles. Requests for other paths go to the Worker.
+  "assets": { "directory": "./public" },
+
+  // The party's saved state. SQLite-backed Durable Objects work on the free plan.
+  "durable_objects": {
+    "bindings": [{ "name": "PARTY", "class_name": "Party" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Party"] }],
+
+  // The sign-in return address. It must also be listed under Redirect URIs in
+  // the Spotify app. SPOTIFY_CLIENT_ID and HOST_PASSWORD are set as secrets (see top).
+  "vars": {
+    "REDIRECT_URI": "https://party.dumpling.haus/callback"
+  },
+
+  // Serve the site at party.dumpling.haus. Cloudflare creates the DNS record.
+  "routes": [{ "pattern": "party.dumpling.haus", "custom_domain": true }],
+  "workers_dev": true,
+
+  // Keep request logs and errors (Workers Logs, viewable in the dashboard).
+  "observability": { "enabled": true }
+}
