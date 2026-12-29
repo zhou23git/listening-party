@@ -26,7 +26,7 @@ async function refresh() {
   if (!document.activeElement?.closest?.('#sources')) {
     $('#sources').innerHTML = sources.map((s) => `
     <li data-id="${s.id}" class="${s.locked ? 'locked' : ''}">
-      <span class="who">${esc(s.name)}<small>${esc(s.label || 'playlist')} · ${s.locked ? '🔒 waiting for access' : `${s.count} songs${s.capped ? ' (first 100 only)' : ''}`}</small>
+      <span class="who">${esc(s.name)}<small>${esc(s.label || 'playlist')} · ${s.locked ? '🔒 waiting for access' : `${s.count} songs${s.capped ? ' (the first ones only)' : ''}`}</small>
         ${host && s.locked ? `<span class="unlock">
           <button type="button" class="retry small">Retry</button>
           <select class="copy" aria-label="Use my copy of ${esc(s.name)}'s playlist"><option value="">Use my copy…</option></select>
@@ -47,7 +47,9 @@ async function refresh() {
   document.querySelectorAll('.host-only').forEach((el) => (el.hidden = !host));
   if (!host) return;
   const pl = current.playlist;
-  $('#signed-out').hidden = !!current.user;
+  $('#client-id').hidden = !current.needsClientId;
+  $('#redirect-uri').textContent = current.redirectUri;
+  $('#signed-out').hidden = !!current.user || current.needsClientId;
   $('#signed-out a').hidden = !current.canSignIn;
   $('#signed-out p').textContent = current.canSignIn
     ? 'Sign in with the Spotify account that should own the playlist.'
@@ -62,11 +64,14 @@ async function refresh() {
   if (locked && !pl) $('#start-hint').textContent += ` ${locked} locked playlist${locked > 1 ? 's' : ''} will join once unlocked.`;
   if (pl) {
     $('#live-info').innerHTML = `Live: <a href="${esc(pl.url)}" target="_blank" rel="noopener">${esc(pl.name)}</a>, ${pl.total} songs.`;
-    $('#sync').hidden = !current.pending;
-    $('#sync').textContent = `Mix in ${current.pending} waiting ${current.pending === 1 ? 'person' : 'people'}`;
+    if (current.queued) $('#live-info').append(` Still adding ${current.queued} more.`);
+    $('#sync').hidden = !current.pending && !current.queued;
+    $('#sync').textContent = current.pending
+      ? `Mix in ${current.pending} waiting ${current.pending === 1 ? 'person' : 'people'}`
+      : 'Finish adding songs now';
   }
-  $('#lan').innerHTML = current.lanUrls.length
-    ? `Friends on the same Wi-Fi or hotspot can add music at: ${current.lanUrls.map((u) => `<b>${esc(u)}</b>`).join(' or ')}`
+  $('#share').innerHTML = current.shareUrls.length
+    ? `Friends can add music at ${current.shareUrls.map((u) => `<b>${esc(u)}</b>`).join(' or ')}`
     : '';
   $('#history').hidden = !current.history.length;
   $('#history-list').innerHTML = current.history.map((h) =>
@@ -89,7 +94,7 @@ $('#add').addEventListener('submit', async (e) => {
   btn.disabled = true; msg.className = 'msg'; msg.textContent = 'Reading songs…';
   try {
     const s = await api('POST', '/api/sources', { name: f.querySelector('[name=name]').value, input: f.querySelector('[name=input]').value });
-    msg.textContent = s.locked ? `Saved ${s.name}'s playlist. ${s.note}` : `Added ${s.count} songs from ${s.name}.${s.capped ? ' Spotify only shared the first 100 songs of this playlist.' : ''} ${s.note || ''}`;
+    msg.textContent = s.locked ? `Saved ${s.name}'s playlist. ${s.note}` : `Added ${s.count} songs from ${s.name}.${s.capped ? ' If the playlist is longer than that, only its first songs could be read.' : ''} ${s.note || ''}`;
     f.querySelector('[name=input]').value = '';
     await refresh();
   } catch (err) {
@@ -114,7 +119,10 @@ $('#start').addEventListener('submit', (e) => {
   busy(e.target.querySelector('button'), async () => {
     partyMsg('Building…');
     const r = await api('POST', '/api/start', { name: e.target.querySelector('[name=name]').value });
-    partyMsg(`Done: ${r.added} songs. Open it in Spotify, hit shuffle, and go.`);
+    if (r.problem) partyMsg(`Playlist created, but adding songs hit a snag: ${r.problem} It will keep trying.`, true);
+    else partyMsg(r.queued
+      ? `Playlist created. ${r.added - r.queued} songs are in and the other ${r.queued} are being added now.`
+      : `Done: ${r.added} songs. Open it in Spotify, hit shuffle, and go.`);
   });
 });
 
@@ -126,6 +134,14 @@ $('#sync').addEventListener('click', (e) => busy(e.target, async () => {
 $('#new-party').addEventListener('click', (e) => {
   if (!window.confirm('Clear everyone\'s music and start fresh? The current playlist stays in your Spotify.')) return;
   busy(e.target, async () => { await api('POST', '/api/new-party'); partyMsg(''); });
+});
+
+$('#client-id').addEventListener('submit', (e) => {
+  e.preventDefault();
+  busy(e.target.querySelector('button'), async () => {
+    await api('POST', '/api/client-id', { clientId: e.target.querySelector('input').value });
+    partyMsg('');
+  });
 });
 
 let myPlaylists = null;
@@ -172,5 +188,7 @@ $('#host-form').addEventListener('submit', async (e) => {
 
 $('#logout').addEventListener('click', async () => { await api('POST', '/api/logout'); refresh(); });
 
-refresh();
-setInterval(refresh, 10000);
+const quietRefresh = () => { if (!document.hidden) refresh().catch(() => {}); };
+quietRefresh();
+setInterval(quietRefresh, 15000);
+document.addEventListener('visibilitychange', quietRefresh);

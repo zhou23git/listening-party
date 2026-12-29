@@ -42,6 +42,12 @@
 
     <section class="card host-only" hidden>
       <h2>Your Spotify playlist</h2>
+      <form id="client-id" hidden>
+        <p>First, connect this site to Spotify. In the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify developer dashboard</a>, open your app (or tap <b>Create app</b> and tick <b>Web API</b>), and add this under Redirect URIs:</p>
+        <p><code id="redirect-uri"></code></p>
+        <label>Client ID <input required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste it from your Spotify app page"></label>
+        <button type="submit">Save</button>
+      </form>
       <div id="signed-out" hidden>
         <p>Sign in with the Spotify account that should own the playlist.</p>
         <a class="button" href="/login">Sign in to Spotify</a>
@@ -59,8 +65,8 @@
           <button type="button" id="sync" hidden></button>
           <button type="button" id="new-party" class="link">Done? Start a new party (new playlist)</button>
         </div>
-        <p id="party-msg" class="msg" role="status"></p>
       </div>
+      <p id="party-msg" class="msg" role="status"></p>
       <details id="unlock-help" class="hint" hidden>
         <summary>How to unlock a friend's playlist</summary>
         <ul class="bullets">
@@ -68,7 +74,7 @@
           <li>Or open their share link in Spotify, ⋯ → <b>Add to other playlist</b> → <b>New playlist</b> (copies it into your library), then pick that copy under <b>Use my copy</b>.</li>
         </ul>
       </details>
-      <p id="lan" class="hint"></p>
+      <p id="share" class="hint"></p>
       <details id="history" hidden><summary class="hint">Past parties</summary><ul id="history-list"></ul></details>
     </section>
     <section class="card" id="host-login" hidden>

@@ -1,0 +1,16 @@
+{
+  // Cloudflare setup for the hosted site. HOST_PASSWORD is a secret set in
+  // Cloudflare, never here. The Spotify Client ID is entered on the site.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "listening-party",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [{ "pattern": "party.dumpling.haus", "custom_domain": true }],
+  "workers_dev": false,
+  "vars": { "PUBLIC_URL": "https://party.dumpling.haus" },
+  "rules": [{ "type": "Text", "globs": ["**/public/*"], "fallthrough": false }],
+  "durable_objects": { "bindings": [{ "name": "PARTY", "class_name": "Party" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Party"] }],
+  "observability": { "enabled": true }
+}

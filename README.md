@@ -2,7 +2,30 @@
 
 Friends add their Spotify music, the host sets a weight for each person (2 = twice the plays), and it builds one shuffled playlist in the host's Spotify account. Each party gets its own new playlist, and music added mid-trip is mixed in on the fly.
 
-It runs on your own computer (or any always-on machine) and friends reach it by its IP address, from the same Wi-Fi or over the internet. The playlist shows up in your Spotify app like any other, so you can download it for offline play.
+It lives at **https://party.dumpling.haus**, on Cloudflare's free plan, so no computer has to stay on. You can also run it on your own computer. The playlist shows up in your Spotify app like any other, so you can download it for offline play.
+
+## The hosted site
+
+- **Code:** `worker.mjs` runs `lib/app.js` on Cloudflare. Settings are in `wrangler.jsonc`.
+- **Data:** one Durable Object (class `Party`, name `main`) with its own database. Table `kv` holds the party, the queue of songs still to add, and the Spotify sign-in. Table `raw` holds the last 200 Spotify embed pages with URL and fetch time.
+- **Secrets:** `HOST_PASSWORD` is a secret on the Worker, never in this repo. Changing it signs out every host device.
+- **Spotify:** the host pastes the Spotify app's Client ID into the site. The Spotify app needs the redirect URI `https://party.dumpling.haus/callback`.
+- **Deploy:** `npx wrangler deploy` with a Cloudflare sign-in. First time only: `npx wrangler secret put HOST_PASSWORD`.
+- **Logs:** Cloudflare dashboard → Workers → `listening-party` → Logs. Each line is JSON with `time` and `event`.
+- **Check it:** https://party.dumpling.haus/healthz says whether the password is set, Spotify is signed in, and friends' playlists can be read (`friendsPlaylists.ok`).
+
+### If something breaks
+
+| What you see | Why | Fix |
+| --- | --- | --- |
+| Asked to sign in to Spotify again | Spotify ends every sign-in after 6 months | Sign in again. Queued songs then get added. |
+| `friendsPlaylists.ok` is false, or friends' links say "waiting for access" | Spotify changed or blocked its embed page (`embed_read` in the logs) | See "Friends' playlists" below. The parser is `parseEmbed` in `lib/app.js`. |
+| "Still adding N more" doesn't go down | Spotify errors or rate limits (`flush_failed` in the logs). It retries 8 times, waiting longer each time | Press **Finish adding songs now**. Only the missing songs are sent. |
+| Spotify says "INVALID_CLIENT: Invalid redirect URI" | The redirect URI is missing from the Spotify app | Add it exactly as above. |
+
+Songs go out 100 at a time and at most about 40 Spotify calls are made per request, because the free plan allows 50. Big parties finish in the background within seconds.
+
+# Running it on your own computer
 
 ## One-time setup (about 5 minutes)
 
@@ -77,4 +100,4 @@ Spotify caps a playlist at 10,000 songs; the app stops adding there.
 npm test
 ```
 
-No npm packages are needed. `lib/mix.js` has the mixing logic, `server.js` the Spotify calls and web server, `public/` the page. Party state (including your Spotify sign-in) is saved in `data/party.json`, which is git-ignored.
+No npm packages are needed. `lib/mix.js` has the mixing logic, `lib/app.js` the Spotify calls and party rules, `server.js` (own computer) and `worker.mjs` (Cloudflare) run it, and `public/` is the page. Tests use a fake Spotify (`test/fake-spotify.js`). On your own computer, party state (including your Spotify sign-in) is saved in `data/party.json`, which is git-ignored.
